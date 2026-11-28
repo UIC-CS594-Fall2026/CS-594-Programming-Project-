@@ -1,0 +1,31 @@
+# AI Usage Disclosure
+
+## Tools
+
+| Tool | Model | Used for |
+|---|---|---|
+| Claude Code (VS Code extension) | Claude Opus 5.5 | Concept explanations, syntax help, code review and debugging, git/GitHub help, documentation editing, early dataset analysis |
+| An AI assistant (exact tool and model not recorded) | Unknown | Private project roadmap (not in repository) |
+
+## Usage summary
+
+| Date | Area | What the AI did | Files affected | How I verified / modified it |
+|---|---|---|---|---|
+| Sep 26 | Planning | Generated a private roadmap breaking the project into phases and explaining embeddings, vector DBs and RAG | None (`ROADMAP.md` kept private, not in repo) | Used only to understand the steps involved |
+| Sep–Nov 24 | Early prototypes | Early data-exploration and embedding scripts were made with AI help | None (discarded, never committed) | After reviewing the course AI policy, I discarded them and wrote the pipeline myself (`my_embeddings.py`, `store_chromadb.py`) |
+| Nov 23–24 | Dataset analysis | Computed PathVQA statistics for five questions I asked (split sizes, unique images, yes/no share, answer lengths, train/test overlap) | None (numbers may be cited in README) | My `my_embeddings.py` independently found the same 2,599 unique train images |
+| Nov 23–26 | Git / GitHub | Suggested a PR schedule; explained git commands; checked the repo matched the course template; diagnosed a push permission error (stale credentials, fixed with `gh auth login`) | None | I ran all git commands myself |
+| Nov 24–26 | Repo setup | Drafted the first `README.md`, `.gitignore` and `requirements.txt`; later reorganized README sections to match the project PDF | `README.md`, `.gitignore`, `requirements.txt` | I rewrote the README intro, added/fixed `.gitignore` entries and removed an unused package |
+| Nov 26–28 | Concepts | Explained embeddings, CLIP/PLIP and contrastive learning, processor vs. model, batching, `eval()`/`no_grad()`, devices, vector normalization and cosine similarity, vector databases and HNSW | None | Answered check questions on each concept before writing code |
+| Nov 26–28 | Design discussion | Pointed out (Nov 23) that the dataset repeats each image across several Q/A rows; presented options and trade-offs (one entry per row vs. per image, embedding text vs. storing it, JSON list vs. dict, one vs. two scripts, how to handle re-runs) | None | **I made each design choice** and wrote the reasoning in README → Implementation Details |
+| Nov 27–28 | Syntax help: `my_embeddings.py` | Explained library syntax with generic examples: `cast_column(decode=False)`, `hashlib`, `defaultdict`, list comprehensions, `CLIPProcessor`/`CLIPModel`, `torch.cat`, `np.savez`, `json` | `my_embeddings.py` | I wrote the script line by line. Some short library calls follow Claude's syntax examples closely (e.g. loading PLIP, the processor call, the normalize line) |
+| Nov 28 | Syntax help: `store_chromadb.py` | Explained the ChromaDB API (`PersistentClient`, collections, cosine config, `upsert`, `query`), f-strings, `zip`/`enumerate`; suggested `upsert` for partial re-runs | `store_chromadb.py` | I wrote the script. The metadata list comprehension and the unpacking of query results follow Claude's examples closely |
+| Nov 27–28 | Code review and debugging | Ran my scripts to check output; explained errors (wrong import of `torch`, `"mp5"` device typo, using a placeholder column name, merged lines, missing commas); spotted silent bugs (processor given one image instead of the batch, `.tolist()` on a list, `len()` of the npz container) | `my_embeddings.py`, `store_chromadb.py` | I fixed every bug myself after the explanation |
+| Nov 28 | Documentation | Reworded my Implementation Details notes and restructured the README (grammar, formatting); added bullets describing existing ChromaDB settings | `README.md` | Content and findings are mine; I reviewed the final wording |
+
+## Code written by me
+
+- `my_embeddings.py`: grouping by image hash, PLIP batch embedding, saving vectors and Q/As.
+- `store_chromadb.py`: loading embeddings into ChromaDB, skip/upsert logic, test search and formatted output.
+
+Both were written by me with AI help limited to concept explanations, syntax examples and reviewing my code. No AI-generated script was committed to the repository.
