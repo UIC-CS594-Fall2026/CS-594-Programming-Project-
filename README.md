@@ -19,7 +19,9 @@ _To be added._
 
 ## Implementation Details
 
-_To be added._
+- **Only images are embedded.** The system searches for similar _images_, and Q/A text is only returned alongside a matching image. The text is therefore stored as-is rather than embedded. Searching by text (e.g. when no sufficiently similar image exists) is a possible extension for later.
+- **Two separate scripts.** One script generates the embeddings and saves them to disk; a second loads them into ChromaDB. If the database step fails, the embeddings don't have to be regenerated.
+- **Q/A pairs are stored in a dict keyed by image hash.** Each image's Q/A list is tied to its hash ID rather than to its position, so the correct Q/As always stay matched to the correct image, even if the order changes.
 
 ## Installation and Execution
 
@@ -34,12 +36,7 @@ pip install -r requirements.txt
 ### Usage
 
 ```bash
-# Phase 2: download PathVQA and save a sample image to sample_output/
-python explore_data.py
-
-# Phase 3: generate PLIP image + text embeddings into embeddings/
-python generate_embeddings.py              # first 2000 training samples
-python generate_embeddings.py --limit 500  # fewer samples, faster
+python my_embeddings.py             #embed all unique images
 ```
 
 The first run downloads the dataset and the PLIP model (~600 MB).
