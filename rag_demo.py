@@ -54,7 +54,13 @@ print(f"\n=== Top {K} similar train images ===")
 result_ids = results["ids"][0]
 distances = results["distances"][0]
 metas = results["metadatas"][0]
+evidence = []
 for rank, (rid, dist, meta) in enumerate(zip(result_ids, distances, metas), start=1):
     print(f"#{rank}\t row: {meta['row']} \t similarity: {1-dist:.3f}")
+    evidence.append(f"Image #{rank} similarity {1-dist:.3f}")
     for r, q, a in loaded[rid]:
         print(f" Q: {q}  |  A: {a}")
+        evidence.append(f"Question: {q} Answer: {a}")
+evidence_text = "\n".join(evidence)
+print("\n=== Evidence sent to Ollama ===")
+print(evidence_text)
