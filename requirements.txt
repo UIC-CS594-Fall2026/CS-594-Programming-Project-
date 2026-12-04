@@ -5,3 +5,4 @@ chromadb>=1.5
 numpy>=2.5
 pillow>=12.3
 ollama>=0.6
+python-dotenv>=1.2

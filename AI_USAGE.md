@@ -29,6 +29,7 @@ Note: `llama3.2` (run locally with Ollama) is a **component of the system** (the
 | Dec 3 | Syntax help: `rag_demo.py` | Explained with generic examples: `sys.argv`, `if` / `!=`, `append` vs. `+=`, building a string with `"\n".join`, multi-line f-strings, `ollama.chat`; gave a comment skeleton for the first piece of the script | `rag_demo.py` | I wrote the script; most of it reuses my own code from `my_embeddings.py` and `store_chromadb.py`. I rewrote the skeleton comments |
 | Dec 3 | Code review and debugging | Ran the demo and explained errors (`sys` imported from the wrong package, editor auto-imports that re-ran `my_embeddings.py`, wrong collection name, a chained comparison that filtered out every Q/A, a set instead of a dict for `options`); reviewed my LLM prompt and pointed out issues (list inserted instead of joined text, missing rules, layout, ambiguous similarity labels) | `rag_demo.py` | I fixed every issue myself and wrote the prompt in my own words |
 | Dec 3 | Documentation | Reformatted my README notes into sections (Team Information, RAG demo implementation, Ollama setup, RAG examples and limitations) and corrected factual mix-ups in my draft that it had pointed out | `README.md`, `AI_USAGE.md` | Findings come from my own runs of `rag_demo.py`; I reviewed the final wording |
+| Dec 4 | Configuration | wrote `config.py` and `.env.example` and replaced the hardcoded settings in the three scripts with imports from `config.py` (dataset, model, device incl. CUDA, batch size, paths, collection, K, LLM model and temperature; K in the prompt text); added `python-dotenv` to `requirements.txt` and the Configuration section of the README | `config.py`, `.env.example`, `my_embeddings.py`, `store_chromadb.py`, `rag_demo.py`, `requirements.txt`, `README.md` | then ran the full pipeline with the new config (same 2,599 vectors and same retrieval as before). |
 
 ## Code written by me
 
@@ -36,4 +37,5 @@ Note: `llama3.2` (run locally with Ollama) is a **component of the system** (the
 - `store_chromadb.py`: loading embeddings into ChromaDB, skip/upsert logic, test search and formatted output.
 - `rag_demo.py`: RAG demo: gathers a test image's true Q/As, embeds it with PLIP, retrieves the 5 most similar train images from ChromaDB, builds the evidence and prompt, and generates a description with Ollama.
 
-All three were written by me with AI help limited to concept explanations, syntax examples and reviewing my code. No AI-generated script was committed to the repository.
+All three were written by me with AI help limited to concept explanations, syntax examples and reviewing my code. 
+Exception: the configuration refactor (`config.py`, `.env.example`,) was done side by side with AI reason it does not touch any code changes, just makes the code readable and easy to work with.

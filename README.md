@@ -53,7 +53,15 @@ _To be added._
 python3 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
+cp .env.example .env    # optional: edit .env to change settings on this machine
 ```
+
+### Configuration
+
+All settings (dataset, PLIP model, device, batch size, file paths, ChromaDB collection, K, LLM model and temperature) live in `.env`. `config.py` loads them, and every script imports its settings from `config.py`. `.env` is git-ignored, so each machine can have its own values. If there is no `.env`, the defaults in `.env.example` are used.
+
+- `DEVICE=auto` picks `cuda` (NVIDIA GPU), then `mps` (Apple GPU), then `cpu`.
+- If Ollama has the model under a different tag (e.g. `llama3.2:3b`), set `LLM_MODEL` to that tag.
 
 ### Usage
 

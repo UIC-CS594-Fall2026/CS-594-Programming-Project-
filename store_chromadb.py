@@ -1,15 +1,17 @@
 import numpy as np
 import chromadb
 import json
-data = np.load("embeddings/train_images.npz")
+from config import VECTORS_FILE, QAS_FILE, CHROMA_PATH, COLLECTION_NAME, TEST_RESULTS
+
+data = np.load(VECTORS_FILE)
 vectors = data["vectors"]
 ids = data["ids"].tolist()
 rows = data["rows"]
 print(f"loaded {len(vectors)} vectors")
 
-client = chromadb.PersistentClient(path="chroma_db")
+client = chromadb.PersistentClient(path=CHROMA_PATH)
 collection = client.get_or_create_collection(
-    name="path_vqa_train_images",
+    name=COLLECTION_NAME,
     configuration={"hnsw": {"space": "cosine"}},
 )
 if collection.count() == len(vectors):
@@ -23,8 +25,8 @@ else:
     print(f"inserted {len(vectors)} entries into ChromaDB")
 
 #testing chroma db with a query of a train image 
-results = collection.query(query_embeddings=[vectors[0]], n_results=3)
-with open("embeddings/train_qas.json") as f:
+results = collection.query(query_embeddings=[vectors[0]], n_results=TEST_RESULTS)
+with open(QAS_FILE) as f:
     loaded = json.load(f)
 
 result_ids = results["ids"][0]
