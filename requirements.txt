@@ -4,4 +4,4 @@ torch>=2.14
 chromadb>=1.5
 numpy>=2.5
 pillow>=12.3
-
+ollama>=0.6
