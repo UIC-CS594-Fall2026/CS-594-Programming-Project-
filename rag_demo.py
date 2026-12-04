@@ -5,9 +5,11 @@ import hashlib
 import torch
 import chromadb
 import json 
+import ollama
 
 DATASET_NAME = "flaviagiammarino/path-vqa"
 K = 5
+LLM_MODEL = "llama3.2"
 row = int(sys.argv[1])
 # taking the test split
 ds = load_dataset(DATASET_NAME)
@@ -57,10 +59,32 @@ metas = results["metadatas"][0]
 evidence = []
 for rank, (rid, dist, meta) in enumerate(zip(result_ids, distances, metas), start=1):
     print(f"#{rank}\t row: {meta['row']} \t similarity: {1-dist:.3f}")
-    evidence.append(f"Image #{rank} similarity {1-dist:.3f}")
+    evidence.append(f"Image #{rank} similarity to the unseen image: {1-dist:.3f}")
     for r, q, a in loaded[rid]:
         print(f" Q: {q}  |  A: {a}")
-        evidence.append(f"Question: {q} Answer: {a}")
+        if a != "no":
+            evidence.append(f"Question: {q} Answer: {a}")
 evidence_text = "\n".join(evidence)
+
 print("\n=== Evidence sent to Ollama ===")
 print(evidence_text)
+
+output_format = "Organ/system:\nLikely findings:\nConfidence: Low/Medium/High "
+prompt = f"""You will be analyzing an input image you cannot see
+below I have provided the 5 question and answer pair, there are
+similarity scores in there as well (higher = more similar to the unseen image), 
+if you think the evidence is mixed, say "Evidence is mixed".
+ONLY USE THE EVIDENCE, NOTHING ELSE
+here's the evidence: 
+{evidence_text}
+
+Provide a single answer as your output about the unseen image combining all 5
+Use the following format as your output format:
+{output_format}"""
+
+reply = ollama.chat(model=LLM_MODEL, 
+    options={"temperature": 0},
+    messages=[{"role": "user", "content":prompt}]
+)
+print("\n===LLM Description===")
+print(reply["message"]["content"])
