@@ -2,7 +2,8 @@
 
 ## Team Information
 
-- **Aryan Dalvi**: sole contributor (all code, experiments and documentation)
+- **Aryan Dalvi**: data pipeline (embeddings, ChromaDB), RAG demo with LLM generation
+- **Pranay Dhopate**: evaluation and analysis, system architecture, video demo
 
 ## Project Description
 
@@ -33,6 +34,17 @@ _To be added._
 - **Insertion uses `upsert`.** If the script crashes partway through inserting, re-running it completes the collection instead of creating duplicates.
 - **Skip if already filled.** If the collection already holds as many entries as there are vectors, insertion is skipped.
 
+**RAG demo (`rag_demo.py`)**
+
+- **Input is a test-split row number** (`python rag_demo.py <row>`). Test images are not in the database, so the search can't simply find the query's own copy. Each test image also comes with its true Q/As, so the output can be compared against the truth.
+- **The query image's true Q/As are gathered by hash.** Like train, each test image appears in several rows; rows with the same MD5 hash are collected and shown as the ground truth.
+- **Retrieval uses the PLIP embedding.** The test image is embedded exactly like the train images (same model, RGB conversion, normalization), and ChromaDB returns the **K = 5** most similar train images. K = 5 balances enough evidence against including less similar images.
+- **No data leakage.** The query's true Q/As are only displayed, never sent to the LLM; otherwise the LLM could copy the answer instead of using the retrieved images.
+- **Evidence = Q/As of the 5 retrieved images, with their similarity to the unseen image.** Q/As whose answer is `"no"` are left out of the evidence (but still displayed): most of them are auto-generated false statements (e.g. *"does sci transl give rise to … digeorge syndrome? no"*) that the LLM tended to read as facts.
+- **Generation with a local LLM (Ollama, `llama3.2`, 3B).** It is free, needs no API key, and keeps the data on the local machine. The trade-off is weaker output than large hosted models.
+- **The prompt asks for a fixed format** (`Organ/system`, `Likely findings`, `Confidence: Low/Medium/High`), instructs the LLM to **use only the evidence** (grounding, to reduce hallucination) and to say **"Evidence is mixed"** when the retrieved images disagree.
+- **Temperature 0**, so the same input always gives the same output (reproducible results).
+
 ## Installation and Execution
 
 ### Setup
@@ -48,13 +60,56 @@ pip install -r requirements.txt
 ```bash
 python my_embeddings.py     # embed all unique train images → embeddings/
 python store_chromadb.py    # load embeddings into ChromaDB → chroma_db/, then run a test search
+python rag_demo.py 42       # RAG demo for test row 42: true Q/As, top-5 similar images, LLM description
 ```
 
 The first run downloads the dataset and the PLIP model (~600 MB).
 
+The RAG demo needs [Ollama](https://ollama.com) running locally with the `llama3.2` model (~2 GB):
+
+```bash
+ollama serve           # in a separate terminal (or: brew services start ollama)
+ollama pull llama3.2
+```
+
 ## Evaluation
 
-**Preliminary observation.** Searching with a liver image (row 0) returned, as its closest matches, an image of a **lung** (#2) and of a **kidney** (#3): completely different organs. The liver and lung images both use special stains (immunohistochemistry and acid-fast). This suggests that PLIP may be matching images on stain and visual appearance rather than on the organ shown. This is a hypothesis to test in the full evaluation.
+**Preliminary observation.** Searching with a liver image (train row 0) returned, as its closest matches, an image of a **lung** (#2) and of a **kidney** (#3): completely different organs. The liver and lung images both use special stains (immunohistochemistry and acid-fast). This suggests that PLIP may be matching images on stain and visual appearance rather than on the organ shown. This is a hypothesis to test in the full evaluation.
+
+### RAG demo: two illustrative examples
+
+These are two hand-picked test rows, meant to illustrate behaviour, not to measure it.
+
+- **Test row 0** is a diagram of histones and DNA (no organ). Its 5 retrieved images were about chromosomes (FISH probes), the liver lobule model, the coagulation reaction complex, portal infiltrates in hepatitis, and stained neutrophils: four different topics. The closest match (chromosomes) is topically related, and the Q/As of several others describe schematics rather than tissue. This is consistent with the preliminary observation that PLIP matches visual style (here, "diagram") as much as content.
+- **Test row 42** shows bone infection (osteomyelitis: abscess, sequestrum, reactive bone). Only one of its 5 retrieved images (#5, bone callus) is about bone.
+
+LLM output (`Organ/system`) at each stage of the prompt:
+
+| Stage | Row 0 (truth: histones/DNA diagram) | Row 42 (truth: bone) |
+|---|---|---|
+| Single-answer prompt, default temperature | Kidney, "white chalky deposits", taken from the `"no"` question *"did the areas of white chalky deposits stain red…? no"* | Bone |
+| Temperature 0, `"no"` answers included | Liver | Bone marrow (but first repeated the whole evidence back) |
+| `"no"` answers filtered out | Liver | **Bone**: fracture callus, bone remodeling |
+| Similarity labelled "to the unseen image" + Low/Medium/High scale (final version) | Liver, with a 22q11.2 chromosome finding | Blood cells and bone marrow: mixes findings from 4 unrelated images |
+
+**What worked and what didn't**
+
+- The very first prompt made the LLM describe each retrieved image separately. Asking explicitly for a *single* answer about the unseen image fixed this.
+- Filtering out `"no"` answers removed fake statements like "white chalky deposits" and gave the best row 42 answer.
+- Labelling the similarity scores fixed a misreading (the LLM thought a score compared two retrieved images), but row 42 then got worse: the LLM followed "combine all 5" too literally and blended unrelated findings.
+- The LLM **never said "Evidence is mixed"**, even for row 0, where the retrieved images clearly disagree. It instead picks the largest cluster (liver) or blends topics together.
+
+**Limitations**
+
+- **Retrieval is the bottleneck.** When the 5 nearest images are about different topics, no prompt wording leads a 3B model to the right organ.
+- **Prompt sensitivity.** Small wording changes noticeably changed the outputs. Tuning the prompt further on these same two rows would overfit it to them, so tuning was stopped here.
+- **Small local model.** `llama3.2` (3B) does not reliably follow instructions (it ignored "Evidence is mixed" and once echoed the evidence).
+- **The LLM never sees the image**, only the Q/As of similar images.
+- **The `"no"` filter also drops some genuine negative findings.**
+
+### Systematic evaluation
+
+_To be added._
 
 ## AI Usage
 
