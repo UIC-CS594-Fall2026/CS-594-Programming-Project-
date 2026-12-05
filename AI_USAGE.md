@@ -1,19 +1,23 @@
 # AI Usage Disclosure
 
-## Tools
+Each team member logs their own AI use below.
+
+Note: `llama3.2` (run locally with Ollama; on some installs the tag is `llama3.2:3b`) is a **component of the system** (the generation step of RAG), not a tool used to develop it.
+
+## Aryan Dalvi
+
+### Tools
 
 | Tool | Model | Used for |
 |---|---|---|
 | Claude Code (VS Code extension) | Claude Opus 5.5 | Concept explanations, syntax help, code review and debugging, git/GitHub help, documentation editing, early dataset analysis |
-| An AI assistant (exact tool and model not recorded) | Unknown | Private project roadmap (not in repository) |
+| Google Gemini | Model not recorded | Private project roadmap (later discarded; not in repository) |
 
-Note: `llama3.2` , `llama3.2:3b`(run locally with Ollama) is a **component of the system** (the generation step of RAG), not a tool used to develop it.
-
-## Usage summary
+### Usage summary
 
 | Date | Area | What the AI did | Files affected | How I verified / modified it |
 |---|---|---|---|---|
-| Sep 26 | Planning | Generated a private roadmap breaking the project into phases and explaining embeddings, vector DBs and RAG | None (`ROADMAP.md` kept private, not in repo) | Used only to understand the steps involved |
+| Sep 26 | Planning | Generated a private roadmap breaking the project into phases and explaining embeddings, vector DBs and RAG | None (`ROADMAP.md` kept private, not in repo) | Used only early on to understand the steps involved; I later discarded the roadmap and planned and built the project myself |
 | Sep–Nov 24 | Early prototypes | Early data-exploration and embedding scripts were made with AI help | None (discarded, never committed) | After reviewing the course AI policy, I discarded them and wrote the pipeline myself (`my_embeddings.py`, `store_chromadb.py`) |
 | Nov 23–24 | Dataset analysis | Computed PathVQA statistics for five questions I asked (split sizes, unique images, yes/no share, answer lengths, train/test overlap) | None (numbers may be cited in README) | My `my_embeddings.py` independently found the same 2,599 unique train images |
 | Nov 23–26 | Git / GitHub | Suggested a PR schedule; explained git commands; checked the repo matched the course template; diagnosed a push permission error (stale credentials, fixed with `gh auth login`) | None | I ran all git commands myself |
@@ -29,6 +33,27 @@ Note: `llama3.2` , `llama3.2:3b`(run locally with Ollama) is a **component of th
 | Dec 3 | Syntax help: `rag_demo.py` | Explained with generic examples: `sys.argv`, `if` / `!=`, `append` vs. `+=`, building a string with `"\n".join`, multi-line f-strings, `ollama.chat`; gave a comment skeleton for the first piece of the script | `rag_demo.py` | I wrote the script; most of it reuses my own code from `my_embeddings.py` and `store_chromadb.py`. I rewrote the skeleton comments |
 | Dec 3 | Code review and debugging | Ran the demo and explained errors (`sys` imported from the wrong package, editor auto-imports that re-ran `my_embeddings.py`, wrong collection name, a chained comparison that filtered out every Q/A, a set instead of a dict for `options`); reviewed my LLM prompt and pointed out issues (list inserted instead of joined text, missing rules, layout, ambiguous similarity labels) | `rag_demo.py` | I fixed every issue myself and wrote the prompt in my own words |
 | Dec 3 | Documentation | Reformatted my README notes into sections (Team Information, RAG demo implementation, Ollama setup, RAG examples and limitations) and corrected factual mix-ups in my draft that it had pointed out | `README.md`, `AI_USAGE.md` | Findings come from my own runs of `rag_demo.py`; I reviewed the final wording |
+
+### Code written by me
+
+- `my_embeddings.py`: grouping by image hash, PLIP batch embedding, saving vectors and Q/As.
+- `store_chromadb.py`: loading embeddings into ChromaDB, skip/upsert logic, test search and formatted output.
+- `rag_demo.py`: RAG demo: gathers a test image's true Q/As, embeds it with PLIP, retrieves the 5 most similar train images from ChromaDB, builds the evidence and prompt, and generates a description with Ollama.
+
+All three were written by me with AI help limited to concept explanations, syntax examples and reviewing my code. No AI-generated script was committed to the repository. Pranay later replaced the hardcoded settings in these three scripts with imports from `config.py` (see his section).
+
+## Pranay Dhopate
+
+### Tools
+
+| Tool | Model | Used for |
+|---|---|---|
+| Claude | Claude Opus 5.5 | Concept explanations, help running the pipeline, git/GitHub help, configuration help, code review and debugging, documentation editing, diagram formatting |
+
+### Usage summary
+
+| Date | Area | What the AI did | Files affected | How I verified / modified it |
+|---|---|---|---|---|
 | Dec 4 | Concepts | Explained how each file in the repository fits together, how the scripts run on Linux (with `mps` falling back to CPU), and how an NVIDIA GPU can be used | None | Verified concepts and ran the pipeline on my setup with no code changes |
 | Dec 4 | Running the pipeline | Diagnosed the Ollama error (`model 'llama3.2' not found` because the local tag is `llama3.2:3b`), helped set up and later remove a local alias, and pointed out configuring the model tag in `.env` | None | Ran `my_embeddings.py`, `store_chromadb.py` and `rag_demo.py 42` myself; confirmed 2,599 train images and matching top-5 results for row 42 |
 | Dec 4 | Configuration | Helped me structure settings across `config.py`, `.env.example`, `requirements.txt`, and the README Configuration section (dataset, model, device incl. CUDA, batch size, paths, collection, K, LLM settings and prompt text) | `config.py`, `.env.example`, `my_embeddings.py`, `store_chromadb.py`, `rag_demo.py`, `requirements.txt`, `README.md` | I integrated the config settings and ran the pipeline myself, verifying the same 2,599 vectors and retrieval results |
@@ -42,18 +67,10 @@ Note: `llama3.2` , `llama3.2:3b`(run locally with Ollama) is a **component of th
 | Dec 4 | Documentation | Helped organize and refine the Systematic evaluation section of the README (setup, near-copies, metrics, results tables, findings, stain hypothesis, limitations) | `README.md` | All numbers come from my saved metrics files; I caught and corrected a count (15/22 → 14/22) against the data and reviewed the wording |
 | Dec 4 | Architecture diagram | Checked my Mermaid diagram in `architecture.md` against the code and added what was missing (config arrow to `rag_demo.py`, the `stain_analysis.py` step, a note that the validation split is unused). The Mermaid diagram did not render in the VS Code Markdown preview (it flashed and disappeared), so Claude refactored it into a plain-text diagram in Markdown, moved it into the README's System Architecture section and deleted `architecture.md` | `README.md`, `architecture.md` (deleted) | I made the original Mermaid diagram and the component descriptions; the descriptions were kept and only the diagram format changed |
 
-## Code written by me
+### Code written by me
 
-- `my_embeddings.py`: grouping by image hash, PLIP batch embedding, saving vectors and Q/As.
-- `store_chromadb.py`: loading embeddings into ChromaDB, skip/upsert logic, test search and formatted output.
-- `rag_demo.py`: RAG demo: gathers a test image's true Q/As, embeds it with PLIP, retrieves the 5 most similar train images from ChromaDB, builds the evidence and prompt, and generates a description with Ollama.
 - `evaluate.py`: retrieval evaluation, part 1: groups test rows by image hash, embeds every unique test image with PLIP (cached in `embeddings/test_images.npz`), queries ChromaDB for the top-20 train images, flags likely near-copies of train images, exports near-copy candidates (CSV and side-by-side images) and writes one record per test image plus run metadata to `eval_output/`.
 - `score_retrieval.py`: retrieval evaluation, part 2: maps Q/A keywords to body systems and scores the saved records for several k (organ hit/precision/MRR, open-answer recall/MRR, mixed-evidence rate) against exact random baselines, on all images and with likely copies removed.
+- `stain_analysis.py`: tests the stain hypothesis by comparing how often top-1 hits and top-1 misses share a stain term with their query (Fisher exact test).
 
-- `stain_analysis.py`: tests the stain hypothesis by comparing how often top-1 hits and top-1 misses share a stain term with their query (Fisher exact t
-est).
-
-All three were written by me with AI help limited to concept explanations, syntax examples and reviewing my code. `evaluate.py` and `score_retrieval.py`
- were written by me; AI help on them is listed in the table above (moving settings to `.env`, fixing syntax errors and the organ-question pattern, and a
-dding keywords).the configuration refactor (`config.py`, `.env.example`,) was done side by side with AI reason it does not touch any code changes, just
-makes the code readable and easy to work with.
+All three were written by me with AI help limited to concept explanations, syntax examples and reviewing my code; the AI help on each is listed in the table above (moving settings to `.env`, fixing syntax errors and the organ-question pattern, and adding keywords). The configuration refactor (`config.py`, `.env.example`) was done side by side with AI. It does not change what the code does; it only makes the settings easier to read and change.
