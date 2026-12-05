@@ -13,7 +13,30 @@ It uses the [PathVQA](https://huggingface.co/datasets/flaviagiammarino/path-vqa)
 
 ## Datasets
 
-- [PathVQA](https://huggingface.co/datasets/flaviagiammarino/path-vqa)
+**[PathVQA](https://huggingface.co/datasets/flaviagiammarino/path-vqa)** (Hugging Face, `flaviagiammarino/path-vqa`) is a pathology visual question answering dataset. Its images are mostly microscope slides of tissue, along with gross specimens (whole organs) and textbook diagrams (e.g. test row 0 is a diagram of histones and DNA). Each image comes with question/answer pairs, both yes/no questions (*"is this lung?"*) and open-ended ones (*"what is present?"*).
+
+**How the splits are used**
+
+| Split | Rows | Unique images | Role |
+|---|---|---|---|
+| `train` | 19,654 | 2,599 | **Knowledge base**: every unique image is embedded and stored in ChromaDB |
+| `test` | 6,719 | 858 | **Queries**: unseen images for the RAG demo and the evaluation |
+| `validation` | 6,259 | — | Not used: nothing in the system is tuned on held-out data |
+
+**Repeated rows.** The dataset has one row per Q/A pair, so each image appears in several rows, and those rows are not next to each other (the same image is at train rows 0, 1, 10766 and 11877). Images are therefore identified by the **MD5 hash of their raw bytes**, and all rows with the same hash are grouped into one image with all its Q/As.
+
+**Assumptions**
+
+- **Same hash = same image.** Two different images having the same MD5 hash is practically impossible.
+- **The reverse does not hold.** The same photo saved as a different file gets a different hash. No test image is byte-identical to a train image, but 22 test images are near-copies of a train image (similarity ≥ 0.98); evaluation results are reported with and without them.
+- **The Q/As are taken as correct.** They were not checked by us or by a pathologist.
+- **Most `"no"` answers are auto-generated false statements** (e.g. *"does sci transl give rise to … digeorge syndrome? no"*), so they are not used as evidence for the LLM.
+
+**Functionalities**
+
+- **Similarity search:** find the train images most similar to any image (PLIP embedding + ChromaDB).
+- **RAG demo** (`rag_demo.py`): for a test image, show its true Q/As next to the Q/As of the 5 most similar train images and an LLM-generated description, so the user can compare them directly.
+- **Retrieval evaluation** (`evaluate.py`, `score_retrieval.py`, `stain_analysis.py`): measure across all 858 test images how often the retrieved images show the same body system as the query, compared with random retrieval; flag near-copies; and test the stain hypothesis.
 
 ## System Architecture
 
@@ -122,7 +145,7 @@ Arrows show data flow; files and folders are what each step writes or reads.
 - **The query image's true Q/As are gathered by hash.** Like train, each test image appears in several rows; rows with the same MD5 hash are collected and shown as the ground truth.
 - **Retrieval uses the PLIP embedding.** The test image is embedded exactly like the train images (same model, RGB conversion, normalization), and ChromaDB returns the **K = 5** most similar train images. K = 5 balances enough evidence against including less similar images.
 - **No data leakage.** The query's true Q/As are only displayed, never sent to the LLM; otherwise the LLM could copy the answer instead of using the retrieved images.
-- **Evidence = Q/As of the 5 retrieved images, with their similarity to the unseen image.** Q/As whose answer is `"no"` are left out of the evidence (but still displayed): most of them are auto-generated false statements (e.g. *"does sci transl give rise to … digeorge syndrome? no"*) that the LLM tended to read as facts.
+- **Evidence = Q/As of the 5 retrieved images, with their similarity to the unseen image.** Q/As whose answer is `"no"` are left out of the evidence (but still displayed): most of them are auto-generated false statements (e.g. _"does sci transl give rise to … digeorge syndrome? no"_) that the LLM tended to read as facts.
 - **Generation with a local LLM (Ollama, `llama3.2`, 3B).** It is free, needs no API key, and keeps the data on the local machine. The trade-off is weaker output than large hosted models.
 - **The prompt asks for a fixed format** (`Organ/system`, `Likely findings`, `Confidence: Low/Medium/High`), instructs the LLM to **use only the evidence** (grounding, to reduce hallucination) and to say **"Evidence is mixed"** when the retrieved images disagree.
 - **Temperature 0**, so the same input always gives the same output (reproducible results).
@@ -175,16 +198,16 @@ These are two hand-picked test rows, meant to illustrate behaviour, not to measu
 
 LLM output (`Organ/system`) at each stage of the prompt:
 
-| Stage | Row 0 (truth: histones/DNA diagram) | Row 42 (truth: bone) |
-|---|---|---|
-| Single-answer prompt, default temperature | Kidney, "white chalky deposits", taken from the `"no"` question *"did the areas of white chalky deposits stain red…? no"* | Bone |
-| Temperature 0, `"no"` answers included | Liver | Bone marrow (but first repeated the whole evidence back) |
-| `"no"` answers filtered out | Liver | **Bone**: fracture callus, bone remodeling |
-| Similarity labelled "to the unseen image" + Low/Medium/High scale (final version) | Liver, with a 22q11.2 chromosome finding | Blood cells and bone marrow: mixes findings from 4 unrelated images |
+| Stage                                                                             | Row 0 (truth: histones/DNA diagram)                                                                                       | Row 42 (truth: bone)                                                |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Single-answer prompt, default temperature                                         | Kidney, "white chalky deposits", taken from the `"no"` question _"did the areas of white chalky deposits stain red…? no"_ | Bone                                                                |
+| Temperature 0, `"no"` answers included                                            | Liver                                                                                                                     | Bone marrow (but first repeated the whole evidence back)            |
+| `"no"` answers filtered out                                                       | Liver                                                                                                                     | **Bone**: fracture callus, bone remodeling                          |
+| Similarity labelled "to the unseen image" + Low/Medium/High scale (final version) | Liver, with a 22q11.2 chromosome finding                                                                                  | Blood cells and bone marrow: mixes findings from 4 unrelated images |
 
 **What worked and what didn't**
 
-- The very first prompt made the LLM describe each retrieved image separately. Asking explicitly for a *single* answer about the unseen image fixed this.
+- The very first prompt made the LLM describe each retrieved image separately. Asking explicitly for a _single_ answer about the unseen image fixed this.
 - Filtering out `"no"` answers removed fake statements like "white chalky deposits" and gave the best row 42 answer.
 - Labelling the similarity scores fixed a misreading (the LLM thought a score compared two retrieved images), but row 42 then got worse: the LLM followed "combine all 5" too literally and blended unrelated findings.
 - The LLM **never said "Evidence is mixed"**, even for row 0, where the retrieved images clearly disagree. It instead picks the largest cluster (liver) or blends topics together.
@@ -209,7 +232,7 @@ python stain_analysis.py    # stain hypothesis → eval_output/stain_analysis.js
 
 **Near-copies.** No test image is byte-identical to a train image (MD5), but some are the same photo saved as a different file: the closest pair (test row 1437, train row 4398, similarity 0.998) is visibly the same specimen photo. 22 test images have a top-1 similarity ≥ 0.98 and are flagged `likely_copy` (210 have ≥ 0.95; pairs are saved in `eval_output/near_copy_pairs/` for review). Every metric is reported with and without them.
 
-**What counts as a correct match.** PathVQA has no organ label, so one is derived from the Q/A text: keywords are mapped to 17 body systems (e.g. lung, pulmonary, bronchus → respiratory; liver, hepatic → hepatobiliary), including PathVQA's own labels (cardiovascular, hepatobiliary, …). `"no"` answers are ignored, since they name organs the image does *not* show. A system was found for 732/858 test and 2,186/2,599 train images. A retrieved image is **relevant** if it shares at least one system with the query.
+**What counts as a correct match.** PathVQA has no organ label, so one is derived from the Q/A text: keywords are mapped to 17 body systems (e.g. lung, pulmonary, bronchus → respiratory; liver, hepatic → hepatobiliary), including PathVQA's own labels (cardiovascular, hepatobiliary, …). `"no"` answers are ignored, since they name organs the image does _not_ show. A system was found for 732/858 test and 2,186/2,599 train images. A retrieved image is **relevant** if it shares at least one system with the query.
 
 - **OrganHit@k**: at least one of the top k is relevant. **OrganPrec@k**: fraction of the top k that is relevant. **OrganMRR**: 1 / rank of the first relevant image (0 if none in the top k).
 - **AnsRecall@k / AnsMRR**: one of the query's own open (non-yes/no) answers appears in the Q/A text of a top-k image (849 test images have open answers).
@@ -218,13 +241,13 @@ python stain_analysis.py    # stain hypothesis → eval_output/stain_analysis.js
 
 **Results: all 858 test images** (random baseline in brackets)
 
-| k | Mean sim | OrganHit@k | OrganPrec@k | OrganMRR | AnsRecall@k | AnsMRR | Mixed |
-|---|---|---|---|---|---|---|---|
-| 1 | 0.930 | 58.2% (7.3%) | 58.2% (7.3%) | 0.582 (0.073) | 49.9% (4.3%) | 0.499 (0.043) | – |
-| 3 | 0.918 | 72.8% (20.1%) | 47.5% (7.3%) | 0.647 (0.127) | 61.5% (11.3%) | 0.551 (0.072) | 59.8% |
-| 5 | 0.911 | 78.5% (30.9%) | 42.9% (7.3%) | 0.660 (0.151) | 65.8% (17.3%) | 0.561 (0.086) | 52.8% |
-| 10 | 0.902 | 86.1% (51.3%) | 36.6% (7.3%) | 0.670 (0.178) | 71.6% (29.9%) | 0.569 (0.103) | 61.8% |
-| 20 | 0.891 | 92.5% (74.6%) | 31.0% (7.3%) | 0.675 (0.195) | 77.3% (46.9%) | 0.573 (0.114) | 66.4% |
+| k   | Mean sim | OrganHit@k    | OrganPrec@k  | OrganMRR      | AnsRecall@k   | AnsMRR        | Mixed |
+| --- | -------- | ------------- | ------------ | ------------- | ------------- | ------------- | ----- |
+| 1   | 0.930    | 58.2% (7.3%)  | 58.2% (7.3%) | 0.582 (0.073) | 49.9% (4.3%)  | 0.499 (0.043) | –     |
+| 3   | 0.918    | 72.8% (20.1%) | 47.5% (7.3%) | 0.647 (0.127) | 61.5% (11.3%) | 0.551 (0.072) | 59.8% |
+| 5   | 0.911    | 78.5% (30.9%) | 42.9% (7.3%) | 0.660 (0.151) | 65.8% (17.3%) | 0.561 (0.086) | 52.8% |
+| 10  | 0.902    | 86.1% (51.3%) | 36.6% (7.3%) | 0.670 (0.178) | 71.6% (29.9%) | 0.569 (0.103) | 61.8% |
+| 20  | 0.891    | 92.5% (74.6%) | 31.0% (7.3%) | 0.675 (0.195) | 77.3% (46.9%) | 0.573 (0.114) | 66.4% |
 
 **Without the 22 likely copies (836 images)** the numbers drop by about one point: OrganHit@1 57.1%, OrganHit@5 77.9%, OrganPrec@5 42.3%, AnsRecall@1 48.6%. Near-copies therefore do not explain the results.
 
@@ -234,14 +257,14 @@ python stain_analysis.py    # stain hypothesis → eval_output/stain_analysis.js
 - **But it is wrong often enough to mislead the LLM.** The top-1 image is from a different system in 42% of cases. At k = 5, the setting used by `rag_demo.py`, 78.5% of queries get at least one right-system image, but on average only 42.9% of the five are right, and the evidence is mixed for 52.8% of queries. This matches the demo: the LLM receives evidence from several organs and either picks the largest cluster or blends them.
 - **More neighbours add little.** OrganMRR rises only from 0.660 (k = 5) to 0.675 (k = 20): when the right system is not near the top, it is rarely found further down. Hit@k keeps rising with k, but the random baseline rises faster (74.6% at k = 20), so the gap over chance is largest at small k.
 
-**Stain hypothesis.** The preliminary observation suggested PLIP matches on stain rather than organ. If so, top-1 *misses* should share a stain with their query more often than *hits*. Stains were detected in the Q/A text (trichrome, PAS, immunohistochemistry, silver, acid-fast) among the 732 test images that have a system:
+**Stain hypothesis.** The preliminary observation suggested PLIP matches on stain rather than organ. If so, top-1 _misses_ should share a stain with their query more often than _hits_. Stains were detected in the Q/A text (trichrome, PAS, immunohistochemistry, silver, acid-fast) among the 732 test images that have a system:
 
-| | Query and top-1 share a stain |
-|---|---|
-| Top-1 misses (wrong system) | 0.3% (1 / 306) |
-| Top-1 hits (right system) | 2.6% (11 / 426) |
+|                             | Query and top-1 share a stain |
+| --------------------------- | ----------------------------- |
+| Top-1 misses (wrong system) | 0.3% (1 / 306)                |
+| Top-1 hits (right system)   | 2.6% (11 / 426)               |
 
-Misses share a stain *less* often than hits (Fisher's exact test, p = 0.018), so the data do **not** support stain as the main cause of wrong-organ matches. PLIP is clearly stain-sensitive: when a test image names a special stain (22 images), its top-1 match names the same stain 64% of the time (14/22), against 0.5% for a random train image. But these same-stain matches are almost always of the same organ as well. The single same-stain miss is a kidney immunohistochemistry image whose top match is train row 0, the liver immunohistochemistry image from the preliminary observation. The observation was real, but it is the exception.
+Misses share a stain _less_ often than hits (Fisher's exact test, p = 0.018), so the data do **not** support stain as the main cause of wrong-organ matches. PLIP is clearly stain-sensitive: when a test image names a special stain (22 images), its top-1 match names the same stain 64% of the time (14/22), against 0.5% for a random train image. But these same-stain matches are almost always of the same organ as well. The single same-stain miss is a kidney immunohistochemistry image whose top match is train row 0, the liver immunohistochemistry image from the preliminary observation. The observation was real, but it is the exception.
 
 The test is weak, though: only 22 test and 56 train images name a stain at all. Most slides are H&E, which the Q/As do not mention, so the text cannot show whether the 306 misses share their (unnamed) stain or visual style. The stain question is therefore answered only for special stains.
 
