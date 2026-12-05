@@ -15,6 +15,10 @@ It uses the [PathVQA](https://huggingface.co/datasets/flaviagiammarino/path-vqa)
 
 **[PathVQA](https://huggingface.co/datasets/flaviagiammarino/path-vqa)** (Hugging Face, `flaviagiammarino/path-vqa`) is a pathology visual question answering dataset. Its images are mostly microscope slides of tissue, along with gross specimens (whole organs) and textbook diagrams (e.g. test row 0 is a diagram of histones and DNA). Each image comes with question/answer pairs, both yes/no questions (*"is this lung?"*) and open-ended ones (*"what is present?"*).
 
+According to the dataset card, the images and captions come from two pathology textbooks (*Textbook of Pathology* and *Basic Pathology*) and the PEIR digital library, and the dataset is released under the MIT License. The train/validation/test split is the one provided by the authors.
+
+> He, X., Zhang, Y., Mou, L., Xing, E., Xie, P. *PathVQA: 30000+ Questions for Medical Visual Question Answering.* arXiv:2003.10286, 2020. https://arxiv.org/abs/2003.10286
+
 **How the splits are used**
 
 | Split | Rows | Unique images | Role |
