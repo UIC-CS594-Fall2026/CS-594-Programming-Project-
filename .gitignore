@@ -22,3 +22,5 @@ chroma_db/
 embeddings/
 *.npz
 sample_output/
+
+eval_output/

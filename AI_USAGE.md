@@ -7,7 +7,7 @@
 | Claude Code (VS Code extension) | Claude Opus 5.5 | Concept explanations, syntax help, code review and debugging, git/GitHub help, documentation editing, early dataset analysis |
 | An AI assistant (exact tool and model not recorded) | Unknown | Private project roadmap (not in repository) |
 
-Note: `llama3.2` (run locally with Ollama) is a **component of the system** (the generation step of RAG), not a tool used to develop it.
+Note: `llama3.2` , `llama3.2:3b`(run locally with Ollama) is a **component of the system** (the generation step of RAG), not a tool used to develop it.
 
 ## Usage summary
 
@@ -30,12 +30,22 @@ Note: `llama3.2` (run locally with Ollama) is a **component of the system** (the
 | Dec 3 | Code review and debugging | Ran the demo and explained errors (`sys` imported from the wrong package, editor auto-imports that re-ran `my_embeddings.py`, wrong collection name, a chained comparison that filtered out every Q/A, a set instead of a dict for `options`); reviewed my LLM prompt and pointed out issues (list inserted instead of joined text, missing rules, layout, ambiguous similarity labels) | `rag_demo.py` | I fixed every issue myself and wrote the prompt in my own words |
 | Dec 3 | Documentation | Reformatted my README notes into sections (Team Information, RAG demo implementation, Ollama setup, RAG examples and limitations) and corrected factual mix-ups in my draft that it had pointed out | `README.md`, `AI_USAGE.md` | Findings come from my own runs of `rag_demo.py`; I reviewed the final wording |
 | Dec 4 | Configuration | wrote `config.py` and `.env.example` and replaced the hardcoded settings in the three scripts with imports from `config.py` (dataset, model, device incl. CUDA, batch size, paths, collection, K, LLM model and temperature; K in the prompt text); added `python-dotenv` to `requirements.txt` and the Configuration section of the README | `config.py`, `.env.example`, `my_embeddings.py`, `store_chromadb.py`, `rag_demo.py`, `requirements.txt`, `README.md` | then ran the full pipeline with the new config (same 2,599 vectors and same retrieval as before). |
+| Dec 4 | Evaluation setup | Reviewed and ran my evaluate.py; added the evaluation settings (TOP_N, TEST_EMB_PATH, EVAL_OUT_DIR, NEAR_COPY_THRESHOLD, REVIEW_MIN) to .env/.env.example and moved the near-copy constants into config.py; found that the MD5 overlap check misses near-copies (same photo at similarity 0.998) | evaluate.py, config.py, .env.example | I wrote evaluate.py, including caching, the near-copy CSV/PNG export and the run metadata; I checked the outputs and reviewed the near-copy pairs |
+| Dec 4 | Retrieval metrics and analysis | Fixed two syntax errors and the organ-question pattern in my score_retrieval.py, moved EVAL_K_VALUES and MIXED_RATIO to .env, ran it, and added the abdomen, testicle, neural-tube and palate keywords from the unmatched-answers list; wrote stain_analysis.py (stain sharing in top-1 hits vs. misses, Fisher exact test) | score_retrieval.py, stain_analysis.py, config.py, .env.example | I wrote score_retrieval.py's scoring logic, chose the thresholds and the pancreatitis keyword, and reviewed the metric and stain outputs |
+| Dec 4 | Documentation | Wrote the Systematic evaluation section of the README from the evaluation run | README.md | I reviewed and edited the wording; all numbers come from the saved metrics files |
+| Dec 4 | Architecture diagram | Checked my Mermaid diagram in `architecture.md` against the code and added what was missing (config arrow to `rag_demo.py`, the `stain_analysis.py` step, a note that the validation split is unused). The Mermaid diagram did not render in the VS Code Markdown preview (it flashed and disappeared), so Claude refactored it into a plain-text diagram in Markdown, moved it into the README's System Architecture section and deleted `architecture.md` | `README.md`, `architecture.md` (deleted) | I made the original Mermaid diagram and the component descriptions; the descriptions were kept and only the diagram format changed |
 
 ## Code written by me
 
 - `my_embeddings.py`: grouping by image hash, PLIP batch embedding, saving vectors and Q/As.
 - `store_chromadb.py`: loading embeddings into ChromaDB, skip/upsert logic, test search and formatted output.
 - `rag_demo.py`: RAG demo: gathers a test image's true Q/As, embeds it with PLIP, retrieves the 5 most similar train images from ChromaDB, builds the evidence and prompt, and generates a description with Ollama.
+- `evaluate.py`: retrieval evaluation, part 1: groups test rows by image hash, embeds every unique test image with PLIP (cached in `embeddings/test_images.npz`), queries ChromaDB for the top-20 train images, flags likely near-copies of train images, exports near-copy candidates (CSV and side-by-side images) and writes one record per test image plus run metadata to `eval_output/`.
+- `score_retrieval.py`: retrieval evaluation, part 2: maps Q/A keywords to body systems and scores the saved records for several k (organ hit/precision/MRR, open-answer recall/MRR, mixed-evidence rate) against exact random baselines, on all images and with likely copies removed.
+- `stain_analysis.py`: tests the stain hypothesis by comparing how often top-1 hits and top-1 misses share a stain term with their query (Fisher exact t
+est).
 
-All three were written by me with AI help limited to concept explanations, syntax examples and reviewing my code. 
-Exception: the configuration refactor (`config.py`, `.env.example`,) was done side by side with AI reason it does not touch any code changes, just makes the code readable and easy to work with.
+All three were written by me with AI help limited to concept explanations, syntax examples and reviewing my code. `evaluate.py` and `score_retrieval.py`
+ were written by me; AI help on them is listed in the table above (moving settings to `.env`, fixing syntax errors and the organ-question pattern, and a
+dding keywords).the configuration refactor (`config.py`, `.env.example`,) was done side by side with AI reason it does not touch any code changes, just makes
+ the code readable and easy to work with.

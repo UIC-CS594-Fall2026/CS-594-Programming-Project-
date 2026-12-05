@@ -36,6 +36,15 @@ TOP_K = int(get("TOP_K"))
 LLM_MODEL = get("LLM_MODEL")
 LLM_TEMPERATURE = float(get("LLM_TEMPERATURE"))
 
+# Evaluation settings
+TOP_N = int(get("TOP_N"))
+TEST_EMB_PATH = get("TEST_EMB_PATH")
+EVAL_OUT_DIR = get("EVAL_OUT_DIR")
+NEAR_COPY_THRESHOLD = float(get("NEAR_COPY_THRESHOLD"))
+REVIEW_MIN = float(get("REVIEW_MIN"))
+EVAL_K_VALUES = [int(k) for k in get("EVAL_K_VALUES").split(",")]
+MIXED_RATIO = float(get("MIXED_RATIO"))
+
 DEVICE = get("DEVICE")
 if DEVICE == "auto":
     if torch.cuda.is_available():
