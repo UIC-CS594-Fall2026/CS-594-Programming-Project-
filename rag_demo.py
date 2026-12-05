@@ -6,10 +6,10 @@ import torch
 import chromadb
 import json 
 import ollama
+from config import (DATASET_NAME, EMBED_MODEL, DEVICE, QAS_FILE, CHROMA_PATH,
+                    COLLECTION_NAME, TOP_K, LLM_MODEL, LLM_TEMPERATURE)
 
-DATASET_NAME = "flaviagiammarino/path-vqa"
-K = 5
-LLM_MODEL = "llama3.2"
+K = TOP_K
 row = int(sys.argv[1])
 # taking the test split
 ds = load_dataset(DATASET_NAME)
@@ -28,10 +28,10 @@ print(f"=== Test image {row}: {len(true_qas)} true Q/As ===")
 for q,a in true_qas:
     print(f"Question: {q} Answer: {a}")
 
-device = "mps" if torch.backends.mps.is_available() else "cpu"
+device = DEVICE
 
-processor = CLIPProcessor.from_pretrained("vinid/plip")
-model = CLIPModel.from_pretrained("vinid/plip")
+processor = CLIPProcessor.from_pretrained(EMBED_MODEL)
+model = CLIPModel.from_pretrained(EMBED_MODEL)
 model = model.to(device)
 model.eval()
 
@@ -46,10 +46,10 @@ with torch.no_grad():
     emb = features.pooler_output
     emb = emb/emb.norm(dim =1, keepdim = True)
 
-client = chromadb.PersistentClient(path="chroma_db")
-collection = client.get_collection(name="path_vqa_train_images")
+client = chromadb.PersistentClient(path=CHROMA_PATH)
+collection = client.get_collection(name=COLLECTION_NAME)
 results = collection.query(query_embeddings=emb.cpu().numpy(), n_results=K)
-with open("embeddings/train_qas.json") as f:
+with open(QAS_FILE) as f:
     loaded = json.load(f)
 
 print(f"\n=== Top {K} similar train images ===")
@@ -71,19 +71,19 @@ print(evidence_text)
 
 output_format = "Organ/system:\nLikely findings:\nConfidence: Low/Medium/High "
 prompt = f"""You will be analyzing an input image you cannot see
-below I have provided the 5 question and answer pair, there are
+below I have provided the {K} question and answer pair, there are
 similarity scores in there as well (higher = more similar to the unseen image), 
 if you think the evidence is mixed, say "Evidence is mixed".
 ONLY USE THE EVIDENCE, NOTHING ELSE
 here's the evidence: 
 {evidence_text}
 
-Provide a single answer as your output about the unseen image combining all 5
+Provide a single answer as your output about the unseen image combining all {K}
 Use the following format as your output format:
 {output_format}"""
 
 reply = ollama.chat(model=LLM_MODEL, 
-    options={"temperature": 0},
+    options={"temperature": LLM_TEMPERATURE},
     messages=[{"role": "user", "content":prompt}]
 )
 print("\n===LLM Description===")

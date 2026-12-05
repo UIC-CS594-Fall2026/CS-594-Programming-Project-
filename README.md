@@ -17,7 +17,89 @@ It uses the [PathVQA](https://huggingface.co/datasets/flaviagiammarino/path-vqa)
 
 ## System Architecture
 
-_To be added._
+```text
+config.py + .env  ──►  every script reads its settings from here
+                       (model, paths, collection, K, TOP_N, thresholds)
+
+
+1. OFFLINE INDEXING  (run once)
+
+   PathVQA train split (19,654 rows)
+        │
+        ▼
+   my_embeddings.py      group rows by MD5 hash → 2,599 unique images,
+        │                PLIP embedding (RGB, L2-normalized, batches of 32)
+        │
+        ├──► embeddings/train_qas.json        hash → list of Q/As
+        ▼
+   embeddings/train_images.npz                2,599 × 512 vectors + hashes + rows
+        │
+        ▼
+   store_chromadb.py
+        │
+        ▼
+   chroma_db/                                 HNSW index, cosine distance, id = hash
+
+
+2. RAG DEMO  (python rag_demo.py <test row>)
+
+   PathVQA test image
+        │
+        ├──► its true Q/As: printed only, never sent to the LLM
+        ▼
+   PLIP embedding (same steps as train)
+        │
+        ▼
+   chroma_db/ ──► top 5 most similar train images
+                       │
+                       ▼
+                  their Q/As from train_qas.json ("no" answers dropped)
+                  + similarity scores = evidence
+                       │
+                       ▼
+                  grounded prompt ──► llama3.2 via Ollama (temperature 0)
+                                           │
+                                           ▼
+                                      Organ/system · Likely findings · Confidence
+
+
+3. RETRIEVAL EVALUATION
+
+   PathVQA test split (6,719 rows → 858 unique images)
+        │
+        ▼
+   evaluate.py           PLIP embedding (cached in embeddings/test_images.npz),
+        │                top 20 train images from chroma_db/ (read only),
+        │                flags likely near-copies (top-1 similarity ≥ 0.98)
+        ▼
+   eval_output/retrieval_records.jsonl
+   (+ run_info.json, near_copy_candidates.csv, near_copy_pairs/)
+        │
+        ├─────────────────────────────────┐
+        ▼                                 ▼
+   score_retrieval.py                stain_analysis.py
+   Q/A keywords → body systems;      do top-1 hits and misses share
+   Organ Hit / Precision / MRR @k,   a stain term with the query?
+   answer recall, mixed evidence,    Fisher exact test
+   random baselines
+        │                                 │
+        ▼                                 ▼
+   eval_output/                      eval_output/
+   retrieval_metrics.json            stain_analysis.json
+```
+
+Arrows show data flow; files and folders are what each step writes or reads.
+
+**Components**
+
+- **PathVQA (data source).** Pathology images with question/answer pairs. Each image appears in several rows (one per Q/A), so images are identified by the MD5 hash of their raw bytes. The train split is the knowledge base, and the test split provides unseen query images. The validation split (6,259 rows) is not used.
+- **PLIP image encoder.** A CLIP model trained on pathology image-text pairs. Every image is converted to RGB, passed through the PLIP processor and model, and L2-normalized into a 512-dimensional vector. Train, demo and evaluation images all go through exactly the same steps, so their vectors are comparable.
+- **Embedding files.** `train_images.npz` holds one vector per unique train image with its hash and a row number. `train_qas.json` maps each hash to that image's Q/As. Keeping the vectors on disk means the database can be rebuilt without re-embedding.
+- **ChromaDB vector store.** One entry per unique train image (id = hash, metadata = row), searched with an HNSW index using cosine distance. Q/As are not stored in the database. They are looked up by hash in `train_qas.json`.
+- **Retrieval.** A query image is embedded the same way and ChromaDB returns its nearest train images. Similarity is 1 − cosine distance.
+- **RAG generation.** The Q/As of the 5 nearest train images and their similarity scores form the evidence. A grounded prompt asks a local LLM (llama3.2 via Ollama, temperature 0) for the organ/system, likely findings and a confidence level. The query's own Q/As are never sent to the LLM.
+- **Evaluation.** `evaluate.py` queries ChromaDB with every unique test image and saves the top 20 results as records, flagging likely near-copies of train images. `score_retrieval.py` maps the Q/A text of each image to body systems and computes hit rate, precision and MRR at several values of k, each with an exact random baseline. Results are reported on all images and again with likely copies removed. `stain_analysis.py` tests whether wrong-organ matches are driven by stain: it compares how often top-1 hits and top-1 misses share a stain term with their query (Fisher exact test).
+- **Configuration.** `config.py` reads `.env` for the model, collection, paths and evaluation settings, so all scripts use the same values.
 
 ## Implementation Details
 
@@ -53,7 +135,15 @@ _To be added._
 python3 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
+cp .env.example .env    # optional: edit .env to change settings on this machine
 ```
+
+### Configuration
+
+All settings (dataset, PLIP model, device, batch size, file paths, ChromaDB collection, K, LLM model and temperature) live in `.env`. `config.py` loads them, and every script imports its settings from `config.py`. `.env` is git-ignored, so each machine can have its own values. If there is no `.env`, the defaults in `.env.example` are used.
+
+- `DEVICE=auto` picks `cuda` (NVIDIA GPU), then `mps` (Apple GPU), then `cpu`.
+- If Ollama has the model under a different tag (e.g. `llama3.2:3b`), set `LLM_MODEL` to that tag.
 
 ### Usage
 
@@ -109,7 +199,58 @@ LLM output (`Organ/system`) at each stage of the prompt:
 
 ### Systematic evaluation
 
-_To be added._
+**Setup.** `evaluate.py` embeds every unique test image (858 images from 6,719 test rows, grouped by MD5 like train) with PLIP, exactly as the train images were embedded, and asks ChromaDB for its 20 nearest train images (out of 2,599). Test images are never inserted, so no query can find itself. `score_retrieval.py` then scores the saved results for k = 1, 3, 5, 10, 20 without re-querying, and `stain_analysis.py` tests the stain hypothesis. Mean query time is about 1 ms per image (batch average, local ChromaDB).
+
+```bash
+python evaluate.py          # test embeddings + top-20 neighbours → eval_output/retrieval_records.jsonl
+python score_retrieval.py   # metrics → eval_output/retrieval_metrics.json
+python stain_analysis.py    # stain hypothesis → eval_output/stain_analysis.json
+```
+
+**Near-copies.** No test image is byte-identical to a train image (MD5), but some are the same photo saved as a different file: the closest pair (test row 1437, train row 4398, similarity 0.998) is visibly the same specimen photo. 22 test images have a top-1 similarity ≥ 0.98 and are flagged `likely_copy` (210 have ≥ 0.95; pairs are saved in `eval_output/near_copy_pairs/` for review). Every metric is reported with and without them.
+
+**What counts as a correct match.** PathVQA has no organ label, so one is derived from the Q/A text: keywords are mapped to 17 body systems (e.g. lung, pulmonary, bronchus → respiratory; liver, hepatic → hepatobiliary), including PathVQA's own labels (cardiovascular, hepatobiliary, …). `"no"` answers are ignored, since they name organs the image does *not* show. A system was found for 732/858 test and 2,186/2,599 train images. A retrieved image is **relevant** if it shares at least one system with the query.
+
+- **OrganHit@k**: at least one of the top k is relevant. **OrganPrec@k**: fraction of the top k that is relevant. **OrganMRR**: 1 / rank of the first relevant image (0 if none in the top k).
+- **AnsRecall@k / AnsMRR**: one of the query's own open (non-yes/no) answers appears in the Q/A text of a top-k image (849 test images have open answers).
+- **Mixed**: the top-k systems disagree (runner-up system at least half as frequent as the most common one). Not defined for k = 1.
+- **Random baseline** (in brackets): the exact expected value when k train images are drawn uniformly at random, computed per query.
+
+**Results: all 858 test images** (random baseline in brackets)
+
+| k | Mean sim | OrganHit@k | OrganPrec@k | OrganMRR | AnsRecall@k | AnsMRR | Mixed |
+|---|---|---|---|---|---|---|---|
+| 1 | 0.930 | 58.2% (7.3%) | 58.2% (7.3%) | 0.582 (0.073) | 49.9% (4.3%) | 0.499 (0.043) | – |
+| 3 | 0.918 | 72.8% (20.1%) | 47.5% (7.3%) | 0.647 (0.127) | 61.5% (11.3%) | 0.551 (0.072) | 59.8% |
+| 5 | 0.911 | 78.5% (30.9%) | 42.9% (7.3%) | 0.660 (0.151) | 65.8% (17.3%) | 0.561 (0.086) | 52.8% |
+| 10 | 0.902 | 86.1% (51.3%) | 36.6% (7.3%) | 0.670 (0.178) | 71.6% (29.9%) | 0.569 (0.103) | 61.8% |
+| 20 | 0.891 | 92.5% (74.6%) | 31.0% (7.3%) | 0.675 (0.195) | 77.3% (46.9%) | 0.573 (0.114) | 66.4% |
+
+**Without the 22 likely copies (836 images)** the numbers drop by about one point: OrganHit@1 57.1%, OrganHit@5 77.9%, OrganPrec@5 42.3%, AnsRecall@1 48.6%. Near-copies therefore do not explain the results.
+
+**Findings**
+
+- **Retrieval is far better than chance.** The top-1 image is from the right body system 58.2% of the time against 7.3% at random (8×), and the query's own answer appears in the top-1 image's Q/As 49.9% of the time against 4.3%.
+- **But it is wrong often enough to mislead the LLM.** The top-1 image is from a different system in 42% of cases. At k = 5, the setting used by `rag_demo.py`, 78.5% of queries get at least one right-system image, but on average only 42.9% of the five are right, and the evidence is mixed for 52.8% of queries. This matches the demo: the LLM receives evidence from several organs and either picks the largest cluster or blends them.
+- **More neighbours add little.** OrganMRR rises only from 0.660 (k = 5) to 0.675 (k = 20): when the right system is not near the top, it is rarely found further down. Hit@k keeps rising with k, but the random baseline rises faster (74.6% at k = 20), so the gap over chance is largest at small k.
+
+**Stain hypothesis.** The preliminary observation suggested PLIP matches on stain rather than organ. If so, top-1 *misses* should share a stain with their query more often than *hits*. Stains were detected in the Q/A text (trichrome, PAS, immunohistochemistry, silver, acid-fast) among the 732 test images that have a system:
+
+| | Query and top-1 share a stain |
+|---|---|
+| Top-1 misses (wrong system) | 0.3% (1 / 306) |
+| Top-1 hits (right system) | 2.6% (11 / 426) |
+
+Misses share a stain *less* often than hits (Fisher's exact test, p = 0.018), so the data do **not** support stain as the main cause of wrong-organ matches. PLIP is clearly stain-sensitive: when a test image names a special stain (22 images), its top-1 match names the same stain 64% of the time (14/22), against 0.5% for a random train image. But these same-stain matches are almost always of the same organ as well. The single same-stain miss is a kidney immunohistochemistry image whose top match is train row 0, the liver immunohistochemistry image from the preliminary observation. The observation was real, but it is the exception.
+
+The test is weak, though: only 22 test and 56 train images name a stain at all. Most slides are H&E, which the Q/As do not mention, so the text cannot show whether the 306 misses share their (unnamed) stain or visual style. The stain question is therefore answered only for special stains.
+
+**Limitations of this evaluation**
+
+- **Labels come from keyword matching on Q/A text,** not from expert annotation. 126 test images (15%) get no system, and some Q/As mention organs other than the one shown. Body-region answers (thorax, face) and conditions (conjoined twins, notochord) are left unlabelled.
+- **Answer recall is lexical.** It counts an exact phrase match, so synonyms are missed. Broad answers (e.g. "cardiovascular") match more easily than specific ones; the random baseline accounts for this per query.
+- **One embedding model, one run.** ChromaDB's HNSW index is approximate, and other models or k were not compared.
+- **The LLM step is not evaluated systematically.** These results measure retrieval only; the LLM was only tested on the two examples above.
 
 ## AI Usage
 

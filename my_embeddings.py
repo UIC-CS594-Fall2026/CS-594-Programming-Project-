@@ -6,8 +6,9 @@ import hashlib
 import numpy as np
 import json
 import os
+from config import (DATASET_NAME, EMBED_MODEL, DEVICE, BATCH_SIZE,
+                    EMBEDDINGS_DIR, VECTORS_FILE, QAS_FILE)
 
-DATASET_NAME = "flaviagiammarino/path-vqa"
 ds = load_dataset(DATASET_NAME)
 part = ds["train"]
 
@@ -20,18 +21,18 @@ for i in range(len(raw)):
 keys = list(groups.keys())
 first_ids = [groups[k][0][0] for k in keys]
 
-device = "mps" if torch.backends.mps.is_available() else "cpu"
+device = DEVICE
 
-processor = CLIPProcessor.from_pretrained("vinid/plip")
-model = CLIPModel.from_pretrained("vinid/plip")
+processor = CLIPProcessor.from_pretrained(EMBED_MODEL)
+model = CLIPModel.from_pretrained(EMBED_MODEL)
 model = model.to(device)
 model.eval()
 
-#embed images in batches of 32
+#embed images in batches of BATCH_SIZE
 total = len(groups)
 pieces = []
-for i in range(0, total, 32):
-    end = min(i+32, total)
+for i in range(0, total, BATCH_SIZE):
+    end = min(i+BATCH_SIZE, total)
     batch_ids = first_ids[i: end]
 
     images = []
@@ -50,14 +51,14 @@ for i in range(0, total, 32):
 all_emb = torch.cat(pieces)
 
 #save vectors and q/a pairs
-os.makedirs("embeddings", exist_ok=True)
-np.savez("embeddings/train_images.npz", vectors = all_emb.numpy(), ids = np.array(keys), rows = np.array(first_ids))
-with open("embeddings/train_qas.json", "w") as f:
+os.makedirs(EMBEDDINGS_DIR, exist_ok=True)
+np.savez(VECTORS_FILE, vectors = all_emb.numpy(), ids = np.array(keys), rows = np.array(first_ids))
+with open(QAS_FILE, "w") as f:
     json.dump(groups, f)
 
 #reloading saved files for verification
-data = np.load("embeddings/train_images.npz")
-with open("embeddings/train_qas.json") as f:
+data = np.load(VECTORS_FILE)
+with open(QAS_FILE) as f:
     loaded = json.load(f)
 print(data["vectors"].shape)     
 print(len(loaded))               
