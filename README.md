@@ -285,4 +285,4 @@ See [AI_USAGE.md](AI_USAGE.md).
 
 ## Video Demo
 
-_To be added._
+[Watch the video demo (Google Drive)](https://drive.google.com/drive/folders/1Cv78ePqEZmUZ2oOwP92y-abqGzM7N66G?usp=sharing)
